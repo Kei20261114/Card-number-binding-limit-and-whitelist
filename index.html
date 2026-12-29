@@ -94,6 +94,7 @@ button{cursor:pointer}
 .swt{margin-left:6px;font-size:12px;color:#333}.sw.on+.swt{color:#1676c4}
 .inp{flex:0 1 440px;height:30px;border:1px solid #ccc;padding:0 8px;line-height:28px}
 input.inp{font-size:14px}
+input.nin{flex:none;width:64px;text-align:center}
 .btn{background:#1676c4;color:#fff;border:0;padding:0 13px;line-height:30px;min-height:30px;border-radius:2px;font-weight:600}
 .btn2{background:#fff;border:1px solid #ccc;padding:0 14px;line-height:28px;min-height:30px;border-radius:2px}
 .hl{border:2px dashed var(--amber);margin:0 -1px;border-radius:2px}
@@ -123,7 +124,7 @@ table.g td{padding:12px 10px;border-bottom:1px solid #ebebeb;white-space:nowrap}
 .fr>span{width:120px;flex:none;text-align:right;padding-right:10px;line-height:30px}
 .fr>span::before{content:"* ";color:#e0322f}
 .fr input,.fr textarea{flex:1;border:1px solid #ccc;padding:5px 8px;font-size:14px}
-.fr input{height:30px}.fr textarea{height:64px;resize:vertical}
+.fr input{height:30px}.fr select{flex:1;height:30px;border:1px solid #ccc;padding:0 6px;font-size:14px;background:#fff;color:#333}.fr[hidden]{display:none}.fr select.ph{color:#999}.fr select option{color:#333}.fr textarea{height:64px;resize:vertical}
 .rd{flex:1;display:flex;gap:18px;flex-wrap:wrap;line-height:30px}
 .rd label{display:flex;align-items:center;gap:5px}
 .err{color:#e0322f;padding:8px 18px 0 148px;min-height:26px}
@@ -223,14 +224,13 @@ const SEED=()=>({
     {m:'10019302',t:'GCash',c:'09171234321',at:'2026-12-09 09:15',del:false},
     {m:'10019302',t:'Maya',c:'09981234552',at:'2026-12-02 18:40',del:false},
     {m:'10031118',t:'Maya',c:'09981234552',at:'2026-12-10 11:05',del:false},
-    {m:'10027755',t:'Bank Card',c:'1234567890129012',at:'2026-12-03 16:20',del:false},
+    {m:'10027755',t:'Bank Card',bk:'Union Bank',c:'1234567890129012',at:'2026-12-03 16:20',del:false},
     {m:'10031118',t:'GCash',c:'09561234218',at:'2026-12-04 08:50',del:false}],
   wlist:[
     {m:'10027755',t:'GCash',c:'09171234321',r:'工单 CS-20466',by:'cs_kei',at:'2026-12-17 11:05:48',on:true},
     {m:'10019302',t:'Maya',c:'09981234552',r:'工单 CS-20310',by:'cs_amy',at:'2026-12-10 09:21:30',on:false}],
   blist:[
-    {t:'Bank Card',c:'5210998877667781',r:'原银行卡黑名单迁移',by:'系统',at:'2026-12-30 02:00:00',on:true},
-    {t:'虚拟币',c:'TQ8fK2mZx7Lr3Pq9W1sYvB6nJd4H9xKd',r:'原银行卡黑名单迁移',by:'系统',at:'2026-12-30 02:00:00',on:true},
+    {t:'Bank Card',bk:'',c:'5210998877667781',r:'原银行卡黑名单迁移',by:'系统',at:'2026-12-30 02:00:00',on:true},
     {t:'GCash',c:'09561234218',r:'工单 CS-20512',by:'cs_kei',at:'2026-12-29 14:22:05',on:true},
     {t:'Maya',c:'09271234604',r:'工单 CS-20377',by:'cs_amy',at:'2026-12-20 10:15:41',on:false}]
 });
@@ -238,16 +238,18 @@ let S;
 
 /* ---------- 规则 ---------- */
 const nm=id=>(S.members.find(m=>m.id===id)||{}).name||id;
-const isWL=(m,t,c)=>S.wlist.some(w=>w.on&&w.m===m&&w.t===t&&w.c===c);
-const isBL=(t,c)=>S.blist.some(b=>b.on&&b.t===t&&b.c===c);
+const BANKS=['Union Bank','China Bank'];
+const bkEq=(r,bk)=>r.t!=='Bank Card'||!r.bk||!bk||r.bk===bk;
+const isWL=(m,t,c,bk)=>S.wlist.some(w=>w.on&&w.m===m&&w.t===t&&w.c===c&&bkEq(w,bk));
+const isBL=(t,c,bk)=>S.blist.some(b=>b.on&&b.t===t&&b.c===c&&bkEq(b,bk));
 const live=()=>S.binds.filter(b=>!b.del);
 function validity(st){
   const res=new Map(), g={};
-  live().forEach(b=>(g[b.t+'|'+b.c]??=[]).push(b));
+  live().forEach(b=>(g[b.t+'|'+(b.bk||'')+'|'+b.c]??=[]).push(b));
   Object.values(g).forEach(a=>{
     a.sort((x,y)=>x.at<y.at?-1:1);
     if(st.site){a.forEach(b=>res.set(b,true));return}
-    if(st.wl){let kept=false;a.forEach(b=>{if(isWL(b.m,b.t,b.c))res.set(b,true);else{res.set(b,!kept);kept=true}});return}
+    if(st.wl){let kept=false;a.forEach(b=>{if(isWL(b.m,b.t,b.c,b.bk))res.set(b,true);else{res.set(b,!kept);kept=true}});return}
     a.forEach((b,i)=>res.set(b,i===0));
   });
   return res;
@@ -264,7 +266,7 @@ function linkCheck(m,t,c){
   if(S.site)return on.length>=S.N?{pop:'limit'}:{ok:1};
   return on.length>=1?{toast:'This account number is already linked to another account.'}:{ok:1};
 }
-const fmtOK=(t,c)=>t==='Bank Card'?/^\d{10,19}$/.test(c):t==='虚拟币'?/^[A-Za-z0-9]{26,62}$/.test(c):/^09\d{9}$/.test(c);
+const fmtOK=(t,c)=>t==='Bank Card'?/^\d{10,19}$/.test(c):/^09\d{9}$/.test(c);
 
 /* ---------- 后台文案 ---------- */
 const TX={
@@ -276,11 +278,11 @@ zh:{lang:'简体中文 ▾',now:'当前时间:',stats:[['在线人数','15','o']
   rows:[['前台上传实名证件数量','(个数，默认1个)',''],['提款间隔时间','(单位：小时)','0'],['提款审核方式','(0-直接通过驳回、1-锁定方式)','1'],['提款总层级配置','','7']],
   sws:['是否可以修改及删除银行卡','新增修改以及删除银行卡是否需要短信验证'],tail:[['最大限制未处理线上充值订单次数','(0则最多只能充值一笔)','3'],['最大限制未处理线下充值订单次数','(0则最多只能充值一笔)','2']]},
  site:'同一卡号多账号绑定（全站）',siteH:'(可绑定不同KYC的账号，对所有会员生效；与白名单开关互斥)',wls:'同一卡号多账号绑定（白名单）',wlsH:'(仅对绑卡白名单内的会员生效；与全站开关互斥)',
- n:'同一卡号最多绑定会员数',nH:'(个数，默认3个，范围1-10，两个开关共用)',save:'保存',nErr:'请输入 1 到 10 的整数',saved:'保存成功',logT:'操作日志（原型演示）',noLog:'暂无记录',off:'关闭',
+ n:'同一卡号最多绑定会员数',grp:'同一卡号多账号绑定',siteS:'全站',wlS:'白名单',nS:'最多绑定会员数',nH:'(个数，默认3个，范围1-10，两个开关共用)',save:'保存',nErr:'请输入 1 到 10 的整数',saved:'保存成功',logT:'操作日志（原型演示）',noLog:'暂无记录',off:'关闭',
  w:'白名单',b:'黑名单',card:'卡号',type:'卡号类型',st:'状态',all:'全部',q:'查询',rs:'重置',add:'新增',
  no:'序号',mid:'会员ID',macc:'会员账号',rm:'备注',by:'添加人',at:'添加时间',ops:'操作',en:'启用',dsd:'停用',dis:'停用',del:'删除',total:n=>`共 ${n} 条`,
- addW:'新增白名单',addB:'新增黑名单',ok:'确定',cancel:'取消',crypto:'虚拟币',phM:'请输入会员ID',phC:'请输入卡号',phRW:'请输入客服工单号或放行原因',phRB:'请输入拉黑原因或客服工单号',
- fmt:'GCash/Maya：09 开头 11 位；Bank Card：10-19 位数字；虚拟币：26-62 位字母或数字',
+ addW:'新增白名单',addB:'新增黑名单',ok:'确定',cancel:'取消',crypto:'虚拟币',bank:'银行',phBk:'请选择银行',anyBk:'迁移数据',phM:'请输入会员ID',phC:'请输入卡号',phRW:'请输入客服工单号或放行原因',phRB:'请输入拉黑原因或客服工单号',
+ fmt:'GCash/Maya：09 开头 11 位；Bank Card：10-19 位数字',
  eReq:'请填写所有必填项',eMem:'会员ID不存在',eFmt:'卡号格式不正确',eDup:'该记录已存在，不能重复添加',eBL:'该卡号已被拉黑，无法添加',eLim:'该卡号已达到绑定上限，无法添加',
  cfT:'提示',cfOff:()=>'关闭后，同一卡号多出来的已有绑定将失效（不能用于提款），重新开启后自动恢复。确认关闭？',block:o=>`请先关闭「${o}」开关，再开启本开关。`,got:'知道了',zero:'（没有已有绑定会失效）',
  disQ:'停用后不可再启用，确认停用？',delQ:'确认删除该记录？',lg:(k,s,w)=>`${now()} cs_kei 修改「${k}」；全站：${s}，白名单：${w}`,lgN:v=>`${now()} cs_kei 修改「同一卡号最多绑定会员数」为 ${v}`},
@@ -292,11 +294,11 @@ en:{lang:'English ▾',now:'Current time:',stats:[['Online','15','o'],['Sign-ups
   rows:[['ID documents to upload','(count, default 1)',''],['Withdrawal interval','(hours)','0'],['Withdrawal review mode','(0 = approve/reject directly, 1 = lock)','1'],['Total withdrawal levels','','7']],
   sws:['Allow editing and deleting bank cards','Require SMS verification to add, edit or delete bank cards'],tail:[['Max pending online deposit orders','(0 = only one deposit allowed)','3'],['Max pending offline deposit orders','(0 = only one deposit allowed)','2']]},
  site:'Multiple accounts per card number (site-wide)',siteH:'(accounts with different KYC allowed; applies to all members; mutually exclusive with the whitelist switch)',wls:'Multiple accounts per card number (whitelist)',wlsH:'(applies only to members on the card whitelist; mutually exclusive with the site-wide switch)',
- n:'Max members per card number',nH:'(count, default 3, range 1-10, shared by both switches)',save:'Save',nErr:'Enter a whole number from 1 to 10',saved:'Saved',logT:'Operation log (prototype demo)',noLog:'No records yet',off:'Off',
+ n:'Max members per card number',grp:'Multiple accounts per card',siteS:'Site-wide',wlS:'Whitelist',nS:'Max members',nH:'(count, default 3, range 1-10, shared by both switches)',save:'Save',nErr:'Enter a whole number from 1 to 10',saved:'Saved',logT:'Operation log (prototype demo)',noLog:'No records yet',off:'Off',
  w:'Whitelist',b:'Blacklist',card:'Card number',type:'Card type',st:'Status',all:'All',q:'Search',rs:'Reset',add:'Add',
  no:'No.',mid:'Member ID',macc:'Member account',rm:'Remark',by:'Added by',at:'Added at',ops:'Actions',en:'Enabled',dsd:'Disabled',dis:'Disable',del:'Delete',total:n=>`${n} records in total`,
- addW:'Add to Whitelist',addB:'Add to Blacklist',ok:'OK',cancel:'Cancel',crypto:'Crypto',phM:'Enter member ID',phC:'Enter card number',phRW:'Enter customer service ticket number or reason',phRB:'Enter reason for blacklisting or ticket number',
- fmt:'GCash/Maya: 11 digits starting with 09; Bank Card: 10-19 digits; Crypto: 26-62 letters or digits',
+ addW:'Add to Whitelist',addB:'Add to Blacklist',ok:'OK',cancel:'Cancel',crypto:'Crypto',bank:'Bank',phBk:'Select bank',anyBk:'Migrated',phM:'Enter member ID',phC:'Enter card number',phRW:'Enter customer service ticket number or reason',phRB:'Enter reason for blacklisting or ticket number',
+ fmt:'GCash/Maya: 11 digits starting with 09; Bank Card: 10-19 digits',
  eReq:'Fill in all required fields',eMem:'Member ID does not exist',eFmt:'Invalid card number format',eDup:'This record already exists',eBL:'This card number is blacklisted and cannot be added',eLim:'This card number has reached its link limit and cannot be added',
  cfT:'Notice',cfOff:()=>'After turning off, the extra existing links on a card number will become invalid and cannot be used for withdrawal. They are restored when the switch is turned back on. Turn off?',block:o=>`Turn off "${o}" first, then turn this switch on.`,got:'OK',zero:'(No existing links will become invalid)',
  disQ:'A disabled record cannot be enabled again. Disable it?',delQ:'Delete this record?',lg:(k,s,w)=>`${now()} cs_kei changed "${k}"; site-wide: ${s}, whitelist: ${w}`,lgN:v=>`${now()} cs_kei set "Max members per card number" to ${v}`}};
@@ -330,9 +332,7 @@ function paramsView(){
    ${f.rows.map(frow).join('')}
    ${f.sws.map(l=>`<div class="row"><span class="lbl">${l}</span>${fsw(1)}</div>`).join('')}
    <div class="hl">
-    <div class="row"><span class="lbl">${x.site}</span><button class="sw ${S.site?'on':''}" id="swS" role="switch" aria-checked="${S.site}" aria-label="${x.site}"></button><span class="swt">${S.site?x.on:x.off}</span></div>
-    <div class="row"><span class="lbl">${x.wls}</span><button class="sw ${S.wl?'on':''}" id="swW" role="switch" aria-checked="${S.wl}" aria-label="${x.wls}"></button><span class="swt">${S.wl?x.on:x.off}</span></div>
-    <div class="row"><span class="lbl">${x.n}</span><input class="inp" id="nIn" type="number" min="1" max="10" value="${S.N}" aria-label="${x.n}"><button class="btn" id="nSave">${x.save}</button>${nMsg?`<span class="msg ${nMsg.e?'e':''}">${nMsg.t}</span>`:''}</div>
+    <div class="row"><span style="width:200px">${x.grp}</span>${x.siteS}&nbsp;<button class="sw ${S.site?'on':''}" id="swS" role="switch" aria-checked="${S.site}" aria-label="${x.site}"></button><span class="swt">${S.site?x.on:x.off}</span>&nbsp;&nbsp;&nbsp;&nbsp;${x.wlS}&nbsp;<button class="sw ${S.wl?'on':''}" id="swW" role="switch" aria-checked="${S.wl}" aria-label="${x.wls}"></button><span class="swt">${S.wl?x.on:x.off}</span>&nbsp;&nbsp;&nbsp;&nbsp;${x.nS}&nbsp;<input class="inp nin" id="nIn" type="number" min="1" max="10" value="${S.N}" aria-label="${x.n}"><button class="btn" id="nSave">${x.save}</button>${nMsg?`<span class="msg ${nMsg.e?'e':''}">${nMsg.t}</span>`:''}</div>
    </div>
    ${f.tail.map(frow).join('')}
   </div>
@@ -364,8 +364,9 @@ function cardView(){
   const rows=list.map((r,i)=>({r,i})).filter(({r})=>(!fq.c||r.c.includes(fq.c))&&(!w||!fq.m||r.m.includes(fq.m))&&(w||!fq.t||r.t===fq.t)&&(!fq.s||(fq.s==='1')===r.on));
   const st=r=>`<span class="st ${r.on?'on1':'off1'}">${r.on?x.en:x.dsd}</span>`;
   const op=(i,r)=>`<td>${r.on?`<button class="lk" data-dis="${i}">${x.dis}</button>`:''}<button class="lk" data-del="${i}">${x.del}</button></td>`;
-  const types=['GCash','Maya','Bank Card'].concat(w?[]:['虚拟币']);
-  const head=w?[x.no,x.type,x.card,x.mid,x.macc,x.rm,x.by,x.at,x.st,x.ops]:[x.no,x.type,x.card,x.rm,x.by,x.at,x.st,x.ops];
+  const types=['GCash','Maya','Bank Card'];
+  const bkC=r=>r.t==='Bank Card'?esc(r.bk||x.anyBk):'-';
+  const head=w?[x.no,x.type,x.bank,x.card,x.mid,x.macc,x.rm,x.by,x.at,x.st,x.ops]:[x.no,x.type,x.bank,x.card,x.rm,x.by,x.at,x.st,x.ops];
   $('bpane').innerHTML=`<div class="tabs"><button id="tw" class="${w?'on':''}">${x.w}</button><button id="tb" class="${w?'':'on'}">${x.b}</button></div>
   <div class="f">${x.card} <input id="fc" placeholder="${x.phC}" value="${esc(fq.c)}">
    ${w?`&nbsp;${x.mid} <input id="fm" placeholder="${x.phM}" value="${esc(fq.m)}">`:`&nbsp;${x.type} <select id="ft"><option value="">${x.all}</option>${types.map(t=>`<option value="${t}" ${fq.t===t?'selected':''}>${tN(t)}</option>`).join('')}</select>`}
@@ -373,8 +374,8 @@ function cardView(){
    <button class="btn" id="fq">${x.q}</button><button class="btn2" id="fr">${x.rs}</button></div>
   <div style="padding:4px 14px"><button class="btn" id="addBtn">${x.add}</button></div>
   <div class="scroll"><table class="g"><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>
-  ${rows.map(({r,i},k)=>w?`<tr><td>${k+1}</td><td>${tN(r.t)}</td><td>${mask(r.c)}</td><td>${r.m}</td><td>${esc(nm(r.m))}</td><td>${esc(r.r)}</td><td>${esc(r.by)}</td><td>${r.at}</td><td>${st(r)}</td>${op(i,r)}</tr>`
-   :`<tr><td>${k+1}</td><td>${tN(r.t)}</td><td>${mask(r.c)}</td><td>${esc(r.r)}</td><td>${esc(r.by)}</td><td>${r.at}</td><td>${st(r)}</td>${op(i,r)}</tr>`).join('')}</table></div>
+  ${rows.map(({r,i},k)=>w?`<tr><td>${k+1}</td><td>${tN(r.t)}</td><td>${bkC(r)}</td><td>${mask(r.c)}</td><td>${r.m}</td><td>${esc(nm(r.m))}</td><td>${esc(r.r)}</td><td>${esc(r.by)}</td><td>${r.at}</td><td>${st(r)}</td>${op(i,r)}</tr>`
+   :`<tr><td>${k+1}</td><td>${tN(r.t)}</td><td>${bkC(r)}</td><td>${mask(r.c)}</td><td>${esc(r.r)}</td><td>${esc(r.by)}</td><td>${r.at}</td><td>${st(r)}</td>${op(i,r)}</tr>`).join('')}</table></div>
   <div class="tot">${x.total(rows.length)}</div>`;
   const clr=()=>fq={c:'',m:'',t:'',s:''};
   $('tw').onclick=()=>{S.tab='w';clr();cardView()};$('tb').onclick=()=>{S.tab='b';clr();cardView()};
@@ -385,28 +386,30 @@ function cardView(){
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>confirmBox(x.delQ,()=>{list.splice(+b.dataset.del,1);cardView()}));
 }
 function addForm(w){
-  const x=X(),types=['GCash','Maya','Bank Card'].concat(w?[]:['虚拟币']);
+  const x=X(),types=['GCash','Maya','Bank Card'];
   $('bmodal').innerHTML=`<div class="mask"><form class="dlg" id="af"><div class="dh">${w?x.addW:x.addB}<button type="button" id="ax" aria-label="${x.cancel}">✕</button></div>
    ${w?`<label class="fr"><span>${x.mid}</span><input id="am" placeholder="${x.phM}"></label>`:''}
    <div class="fr"><span>${x.type}</span><div class="rd">${types.map((t,i)=>`<label><input type="radio" name="at" value="${t}" ${i?'':'checked'}> ${tN(t)}</label>`).join('')}</div></div>
+   <label class="fr" id="abkr" hidden><span>${x.bank}</span><select id="abk" class="ph" onchange="this.classList.toggle('ph',!this.value)"><option value="" disabled selected hidden>${x.phBk}</option>${BANKS.map(b=>`<option>${b}</option>`).join('')}</select></label>
    <label class="fr"><span>${x.card}</span><input id="ac" placeholder="${x.phC}"></label>
    <label class="fr"><span>${x.rm}</span><textarea id="ar" placeholder="${w?x.phRW:x.phRB}"></textarea></label>
    <div class="err" id="ae"></div>
    <div class="df"><button type="button" class="btn2" id="ax2">${x.cancel}</button><button class="btn">${x.ok}</button></div></form></div>`;
   const close=()=>$('bmodal').innerHTML='';$('ax').onclick=close;$('ax2').onclick=close;
+  document.querySelectorAll('[name=at]').forEach(r=>r.onchange=()=>{$('abkr').hidden=r.value!=='Bank Card'||!r.checked});
   $('af').onsubmit=e=>{e.preventDefault();
-    const m=w?$('am').value.trim():'',t=document.querySelector('[name=at]:checked').value,c=$('ac').value.replace(/[\s-]/g,''),r=$('ar').value.trim(),er=$('ae');
-    if((w&&!m)||!c||!r)return er.textContent=x.eReq;
+    const m=w?$('am').value.trim():'',t=document.querySelector('[name=at]:checked').value,c=$('ac').value.replace(/[\s-]/g,''),r=$('ar').value.trim(),er=$('ae'),bk=t==='Bank Card'?$('abk').value:'';
+    if((w&&!m)||!c||!r||(t==='Bank Card'&&!bk))return er.textContent=x.eReq;
     if(w&&!S.members.some(k=>k.id===m))return er.textContent=x.eMem;
     if(!fmtOK(t,c))return er.textContent=x.eFmt;
     if(w){
-      if(S.wlist.some(k=>k.m===m&&k.t===t&&k.c===c))return er.textContent=x.eDup;
-      if(isBL(t,c))return er.textContent=x.eBL;
-      if(live().filter(b=>b.t===t&&b.c===c).length>=S.N)return er.textContent=x.eLim;
-      S.wlist.unshift({m,t,c,r,by:'cs_kei',at:now(),on:true});
+      if(S.wlist.some(k=>k.m===m&&k.t===t&&k.c===c&&(k.bk||'')===bk))return er.textContent=x.eDup;
+      if(isBL(t,c,bk))return er.textContent=x.eBL;
+      if(live().filter(b=>b.t===t&&b.c===c&&(b.bk||'')===bk).length>=S.N)return er.textContent=x.eLim;
+      S.wlist.unshift({m,t,bk,c,r,by:'cs_kei',at:now(),on:true});
     }else{
-      if(S.blist.some(k=>k.t===t&&k.c===c))return er.textContent=x.eDup;
-      S.blist.unshift({t,c,r,by:'cs_kei',at:now(),on:true});
+      if(S.blist.some(k=>k.t===t&&k.c===c&&(k.bk||'')===bk))return er.textContent=x.eDup;
+      S.blist.unshift({t,bk,c,r,by:'cs_kei',at:now(),on:true});
     }
     close();cardView();
   };
